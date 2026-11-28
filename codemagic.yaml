@@ -1,10 +1,13 @@
 workflows:
-  android-first-build:
-    name: BEATstrumental Android (first build)
+
+  android-aab:
+    name: BEATstrumental Android (AAB for Google Play)
     instance_type: mac_mini_m2
     max_build_duration: 40
     environment:
       java: 17
+      android_signing:
+        - key
     scripts:
       - name: Set Android SDK location
         script: |
@@ -16,19 +19,35 @@ workflows:
           cp -r /tmp/w/gradle "$CM_BUILD_DIR/"
           cp /tmp/w/gradlew "$CM_BUILD_DIR/"
           chmod +x "$CM_BUILD_DIR/gradlew"
-      - name: Create upload keystore
+      - name: Build Android App Bundle (AAB)
         script: |
-          set -e
-          : "${KS_PASSWORD:?Add KS_PASSWORD in Codemagic environment variables first}"
-          keytool -genkeypair -v -keystore "$CM_BUILD_DIR/upload.keystore" -storetype JKS \
-            -keyalg RSA -keysize 2048 -validity 10000 -alias upload \
-            -storepass "$KS_PASSWORD" -keypass "$KS_PASSWORD" -dname "CN=BEATstrumental"
-          echo "CM_KEYSTORE_PATH=$CM_BUILD_DIR/upload.keystore" >> $CM_ENV
-          echo "CM_KEYSTORE_PASSWORD=$KS_PASSWORD" >> $CM_ENV
-          echo "CM_KEY_ALIAS=upload" >> $CM_ENV
-          echo "CM_KEY_PASSWORD=$KS_PASSWORD" >> $CM_ENV
-      - name: Build Android App Bundle
-        script: ./gradlew bundleRelease
+          cd "$CM_BUILD_DIR"
+          ./gradlew bundleRelease
     artifacts:
       - app/build/outputs/bundle/release/*.aab
-      - upload.keystore
+
+  android-apk:
+    name: BEATstrumental Android (APK for installing directly)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      java: 17
+      android_signing:
+        - key
+    scripts:
+      - name: Set Android SDK location
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+      - name: Create Gradle wrapper
+        script: |
+          set -e
+          mkdir /tmp/w && cd /tmp/w && gradle wrapper --gradle-version 8.13
+          cp -r /tmp/w/gradle "$CM_BUILD_DIR/"
+          cp /tmp/w/gradlew "$CM_BUILD_DIR/"
+          chmod +x "$CM_BUILD_DIR/gradlew"
+      - name: Build APK
+        script: |
+          cd "$CM_BUILD_DIR"
+          ./gradlew assembleRelease
+    artifacts:
+      - app/build/outputs/apk/release/*.apk
