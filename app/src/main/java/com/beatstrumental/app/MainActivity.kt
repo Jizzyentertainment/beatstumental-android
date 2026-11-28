@@ -73,11 +73,8 @@ import java.net.URLEncoder
 const val SUPA = "https://goysulsxicfcmpuqqvvb.supabase.co"
 const val KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveXN1bHN4aWNmY21wdXFxdnZiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzUwMTIsImV4cCI6MjExMTA1MTAxMn0.zuK4PWPxpSMD-D9EWZ5kZ2zQ6pty1xlUOJYpt1gyTDk"
 const val SITE = "https://beatstrumental.netlify.app"
-const val WALLET = "0x471bc4010f7363c49536d2a671869128208ada83"
 const val MAIL = "BEATstrumentalvilla@gmail.com"
 const val PER = 6
-const val LEASE = 20
-const val EXCL = 50
 val GENRES = listOf("Afrobeat", "RnB", "Pop", "Drill", "Emo Rap", "Hip Hop", "Dance", "Reggae", "EDM", "Amapiano", "Dancehall", "Afropop")
 val GOLD = Color(0xFFFFB547)
 val GOLD_DK = Color(0xFFC98B0A)
@@ -93,7 +90,6 @@ sealed class Screen {
     object Settings : Screen()
     data class Free(val b: Beat) : Screen()
     data class Excl(val b: Beat) : Screen()
-    data class Pay(val b: Beat, val title: String, val price: Int, val back: Screen) : Screen()
 }
 
 /* ---------- data ---------- */
@@ -324,9 +320,8 @@ fun Root(prefs: Prefs, theme: String, setTheme: (String) -> Unit) {
                     onSettings = { screen = Screen.Settings }
                 )
                 is Screen.Settings -> SettingsScreen(theme, setTheme, auto, { auto = it; prefs.auto = it }, favs.size, { favs = emptySet(); prefs.favs = emptySet() }) { screen = Screen.Home }
-                is Screen.Free -> FreeScreen(s.b, { screen = Screen.Home }, { download(ctx, s.b); screen = Screen.Home }, { screen = Screen.Pay(s.b, "Unlimited lease", LEASE, s) }, prefs)
-                is Screen.Excl -> ExclScreen(s.b, { screen = Screen.Home }, { screen = Screen.Pay(s.b, "Exclusive rights", EXCL, s) }, prefs)
-                is Screen.Pay -> PayScreen(s, prefs) { screen = s.back }
+                is Screen.Free -> FreeScreen(s.b, { screen = Screen.Home }, { download(ctx, s.b); screen = Screen.Home }, prefs)
+                is Screen.Excl -> ExclScreen(s.b, { screen = Screen.Home }, prefs)
             }
         }
         NowPlaying(player)
@@ -484,7 +479,7 @@ fun BeatRow(b: Beat, p: PlayerState, isFav: Boolean, onFav: () -> Unit, onFree: 
                 DropdownMenu(menu, { menu = false }) {
                     if (!ex) DropdownMenuItem({ Text("Download") }, { menu = false; onFree() })
                     DropdownMenuItem({ Text(if (isFav) "Remove from favourites" else "Add to favourites") }, { menu = false; onFav() })
-                    if (ex) DropdownMenuItem({ Text("Buy exclusive rights") }, { menu = false; onExcl() })
+                    if (ex) DropdownMenuItem({ Text("Ask about exclusive rights") }, { menu = false; onExcl() })
                 }
             }
         }
@@ -539,40 +534,23 @@ fun Option(title: String, note: String, pro: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun FreeScreen(b: Beat, onBack: () -> Unit, onBasic: () -> Unit, onLease: () -> Unit, prefs: Prefs) {
+fun FreeScreen(b: Beat, onBack: () -> Unit, onBasic: () -> Unit, prefs: Prefs) {
     Page(b.title, onBack) {
         Text(b.producer, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Option("BASIC (FREE DOWNLOAD)", "Download the MP3 and use it for free on all platforms including Spotify & Apple Music. Production credit must be given to ChiefOfStaffz. Free use is limited: once your song hits 100k streams on any one platform (Spotify, Apple Music, or YouTube Music), you must purchase a lease.", false, onBasic)
-        Option("UNLIMITED LEASE ($$LEASE)", "Get an unlimited lease to this beat + the WAV file. No limitations. Keep 100% royalties but production credit must be given to ChiefOfStaffz.", true, onLease)
-    }
-}
-
-@Composable
-fun ExclScreen(b: Beat, onBack: () -> Unit, onBuy: () -> Unit, prefs: Prefs) {
-    Page(b.title, onBack) {
-        Text(b.producer, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("$$EXCL", fontSize = 48.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-        Text("Payment is by USDT (ERC20). We’ll send the licence and WAV file to your email and take the beat off the platform upon payment.")
-        Button(onBuy, Modifier.fillMaxWidth()) { Text("Buy exclusive rights · $$EXCL") }
-        Text("Message the producer", fontWeight = FontWeight.Bold)
+        Option("BASIC (FREE DOWNLOAD)", "Download the MP3 and use it for free on all platforms including Spotify & Apple Music. Production credit must be given to ChiefOfStaffz. Free use is limited: once your song hits 100k streams on any one platform (Spotify, Apple Music, or YouTube Music), you must get a lease from the producer.", false, onBasic)
+        Text("Need the WAV file or an unlimited lease?", fontWeight = FontWeight.Bold)
+        Text("Send the producer a message and you will get a reply.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         MessageForm(b, prefs, "Message to the producer")
     }
 }
 
 @Composable
-fun PayScreen(s: Screen.Pay, prefs: Prefs, onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    Page(s.title, onBack) {
-        Text("${s.b.title} · ${s.b.producer}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("$${s.price}", fontSize = 48.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-        Text("Payment is by USDT (ERC20). After paying, send us a message below with your email and the transaction hash (TXID) from your wallet. We’ll confirm your payment and email you the WAV file and licence.")
-        Text("Pay with USDT (ERC20)", fontWeight = FontWeight.Bold)
-        Text("Send $${s.price} in USDT on the ERC20 (Ethereum) network to this wallet address:")
-        SelectionContainer { Text(WALLET, fontSize = 13.sp) }
-        OutlinedButton({ copy(ctx, WALLET, "Wallet address copied") }) { Text("Copy wallet address") }
-        Text("Double-check the network before sending. USDT sent on a different network can be lost.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun ExclScreen(b: Beat, onBack: () -> Unit, prefs: Prefs) {
+    Page(b.title, onBack) {
+        Text(b.producer, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("This is an exclusive beat. Send the producer a message to ask about exclusive rights.")
         Text("Message the producer", fontWeight = FontWeight.Bold)
-        MessageForm(s.b, prefs, "Include your email and your transaction hash (TXID).")
+        MessageForm(b, prefs, "Message to the producer")
     }
 }
 
