@@ -20,9 +20,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,12 +40,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -54,7 +69,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import androidx.compose.foundation.isSystemInDarkTheme
+
 const val SUPA = "https://goysulsxicfcmpuqqvvb.supabase.co"
 const val KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveXN1bHN4aWNmY21wdXFxdnZiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzUwMTIsImV4cCI6MjExMTA1MTAxMn0.zuK4PWPxpSMD-D9EWZ5kZ2zQ6pty1xlUOJYpt1gyTDk"
 const val SITE = "https://beatstrumental.netlify.app"
@@ -67,6 +82,9 @@ val GENRES = listOf("Afrobeat", "RnB", "Pop", "Drill", "Emo Rap", "Hip Hop", "Da
 val GOLD = Color(0xFFFFB547)
 val GOLD_DK = Color(0xFFC98B0A)
 val INK = Color(0xFF1A1330)
+val RED = Color(0xFFFF5A4D)
+val BLUE = Color(0xFF7B8AFF)
+val Display = FontFamily(Font(R.font.bricolage_regular, FontWeight.Normal), Font(R.font.bricolage_bold, FontWeight.Bold))
 
 data class Beat(val id: String, val title: String, val producer: String, val bpm: Int?, val genres: List<String>, val kind: String, val mp3: String)
 
@@ -332,8 +350,8 @@ fun HomeScreen(
                 Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("BEAT", color = MaterialTheme.colorScheme.primary, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("strumental", fontSize = 17.sp, modifier = Modifier.padding(start = 3.dp, bottom = 3.dp))
+                        Text("BEAT", style = TextStyle(brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, RED)), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, letterSpacing = (-0.5).sp))
+                        Text("strumental", fontFamily = Display, fontWeight = FontWeight.Normal, fontSize = 19.sp, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                     }
                     Text("THE BEATS VILLA", fontSize = 11.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -345,16 +363,16 @@ fun HomeScreen(
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(tab == "all" && genre == null && query.isEmpty(), onHome, { Text("Home", fontSize = 12.sp, maxLines = 1) })
-                Box {
-                    FilterChip(genre != null, { genreMenu = true }, { Text("Genre ▾", fontSize = 12.sp, maxLines = 1) })
+                ChipTab("Home", tab == "all" && genre == null && query.isEmpty(), Modifier.weight(0.8f), onHome)
+                Box(Modifier.weight(1f)) {
+                    ChipTab("Genre ▾", genre != null, Modifier.fillMaxWidth()) { genreMenu = true }
                     DropdownMenu(genreMenu, { genreMenu = false }) {
                         DropdownMenuItem({ Text("All genres") }, { genreMenu = false; onGenre(null) })
                         GENRES.forEach { g -> DropdownMenuItem({ Text(g) }, { genreMenu = false; onGenre(g) }) }
                     }
                 }
-                FilterChip(tab == "exclusive", { onTab("exclusive") }, { Text("Exclusive Beats", fontSize = 12.sp, maxLines = 1) })
-                FilterChip(tab == "fav", { onTab("fav") }, { Text("Favourites", fontSize = 12.sp, maxLines = 1) })
+                ChipTab("Exclusive Beats", tab == "exclusive", Modifier.weight(1.6f)) { onTab("exclusive") }
+                ChipTab("Favourites", tab == "fav", Modifier.weight(1.2f)) { onTab("fav") }
             }
         }
         item {
@@ -380,8 +398,11 @@ fun HomeScreen(
             Image(painterResource(R.drawable.banner), null, Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.FillWidth)
         }
         item {
-            Card(Modifier.fillMaxWidth().clickable { openUrl(ctx, "https://www.instagram.com/jizzyent") }) {
-                Text("📷  Visit here to promote your Spotify song with Jizzy Entertainment", Modifier.padding(14.dp), fontSize = 13.sp)
+            Card(Modifier.fillMaxWidth().clickable { openUrl(ctx, "https://www.instagram.com/jizzyent") }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InstaIcon(MaterialTheme.colorScheme.primary)
+                    Text("Visit here to promote your Spotify song with Jizzy Entertainment", Modifier.padding(start = 12.dp), fontSize = 13.sp)
+                }
             }
         }
         item {
@@ -395,9 +416,52 @@ fun HomeScreen(
 }
 
 @Composable
-fun RoundBtn(label: String, color: Color, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(color).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, color = INK, fontSize = 14.sp)
+fun RoundBtn(label: String, color: Color, size: Dp = 40.dp, onClick: () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).background(color).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, color = INK, fontSize = (size.value * 0.35f).sp)
+    }
+}
+
+@Composable
+fun InstaIcon(color: Color) {
+    Canvas(Modifier.size(26.dp)) {
+        val w = size.width
+        val sw = w * 0.075f
+        drawRoundRect(color, topLeft = Offset(w * 0.125f, w * 0.125f), size = Size(w * 0.75f, w * 0.75f), cornerRadius = CornerRadius(w * 0.21f), style = Stroke(sw))
+        drawCircle(color, radius = w * 0.165f, center = Offset(w / 2f, w / 2f), style = Stroke(sw))
+        drawCircle(color, radius = w * 0.04f, center = Offset(w * 0.73f, w * 0.27f))
+    }
+}
+
+@Composable
+fun ChipTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.height(34.dp).clip(shape)
+            .background(if (selected) primary else MaterialTheme.colorScheme.surface)
+            .border(1.dp, if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), shape)
+            .clickable(onClick = onClick).padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+fun Wave(id: String, progress: Float) {
+    val heights = remember(id) {
+        var h = 0L
+        for (c in id) h = (h * 31 + c.code) and 0xFFFFFFFFL
+        List(40) { h = (h * 1103515245L + 12345L) and 0xFFFFFFFFL; 0.2f + ((h shr 8) % 80).toInt() / 100f }
+    }
+    val idle = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+    val filled = (progress * 40).toInt()
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(22.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        heights.forEachIndexed { i, hf ->
+            val c = if (i >= filled) idle else if (i < 17) GOLD else if (i < 34) RED else BLUE
+            Box(Modifier.weight(1f).fillMaxHeight(hf).clip(RoundedCornerShape(2.dp)).background(c))
+        }
     }
 }
 
@@ -406,13 +470,14 @@ fun BeatRow(b: Beat, p: PlayerState, isFav: Boolean, onFav: () -> Unit, onFree: 
     val ex = b.kind == "exclusive"
     val playingThis = p.current?.id == b.id && p.playing
     var menu by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundBtn(if (playingThis) "❚❚" else "▶", if (ex) GOLD_DK else MaterialTheme.colorScheme.primary) { p.toggle(b) }
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(if (ex) b.title + "  👑" else b.title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(if (ex) b.title + "  👑" else b.title, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 val meta = b.producer + (b.bpm?.let { " · $it BPM" } ?: "") + (if (b.genres.isNotEmpty()) " · " + b.genres.joinToString(", ") else "") + (if (ex) " · Exclusive" else "") + (if (isFav) " · ♥" else "")
-                Text(meta, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(meta, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Wave(b.id, if (p.current?.id == b.id) p.progress else 0f)
             }
             Box {
                 TextButton({ menu = true }) { Text("⋮", fontSize = 20.sp) }
@@ -429,15 +494,26 @@ fun BeatRow(b: Beat, p: PlayerState, isFav: Boolean, onFav: () -> Unit, onFree: 
 @Composable
 fun NowPlaying(p: PlayerState) {
     val b = p.current ?: return
-    Surface(tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn(if (p.playing) "❚❚" else "▶", MaterialTheme.colorScheme.primary) { p.toggle(b) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundBtn(if (p.playing) "❚❚" else "▶", MaterialTheme.colorScheme.primary, 34.dp) { p.toggle(b) }
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(b.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
-                Text(b.producer, fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(p.progress, { p.seek(it); p.progress = it })
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(b.title, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text("  " + b.producer, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = muted)
+                }
+                Box(
+                    Modifier.fillMaxWidth().height(16.dp).pointerInput(b.id) {
+                        detectTapGestures { off -> val f = (off.x / size.width).coerceIn(0f, 1f); p.seek(f); p.progress = f }
+                    },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(muted.copy(alpha = 0.25f)))
+                    Box(Modifier.fillMaxWidth(p.progress.coerceIn(0f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Brush.horizontalGradient(listOf(GOLD, RED, BLUE))))
+                }
             }
-            TextButton({ p.stop() }) { Text("✕") }
+            Box(Modifier.size(32.dp).clickable { p.stop() }, contentAlignment = Alignment.Center) { Text("✕", fontSize = 14.sp, color = muted) }
         }
     }
 }
@@ -447,16 +523,16 @@ fun NowPlaying(p: PlayerState) {
 fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onBack) { Text("← Back") }
-        Text(title, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+        Text(title, fontFamily = Display, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         content()
     }
 }
 
 @Composable
 fun Option(title: String, note: String, pro: Boolean, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), border = BorderStroke(1.dp, if (pro) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, if (pro) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))) {
         Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(title, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(note, fontSize = 11.5.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
     }
