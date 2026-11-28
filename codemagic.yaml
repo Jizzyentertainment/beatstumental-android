@@ -15,7 +15,7 @@ workflows:
       - name: Create Gradle wrapper
         script: |
           set -e
-          mkdir /tmp/w && cd /tmp/w && gradle wrapper --gradle-version 8.13
+          mkdir -p /tmp/w && cd /tmp/w && touch settings.gradle && gradle wrapper --gradle-version 8.13
           cp -r /tmp/w/gradle "$CM_BUILD_DIR/"
           cp /tmp/w/gradlew "$CM_BUILD_DIR/"
           chmod +x "$CM_BUILD_DIR/gradlew"
@@ -41,7 +41,7 @@ workflows:
       - name: Create Gradle wrapper
         script: |
           set -e
-          mkdir /tmp/w && cd /tmp/w && gradle wrapper --gradle-version 8.13
+          mkdir -p /tmp/w && cd /tmp/w && touch settings.gradle && gradle wrapper --gradle-version 8.13
           cp -r /tmp/w/gradle "$CM_BUILD_DIR/"
           cp /tmp/w/gradlew "$CM_BUILD_DIR/"
           chmod +x "$CM_BUILD_DIR/gradlew"
