@@ -54,7 +54,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-
+import androidx.compose.foundation.isSystemInDarkTheme
 const val SUPA = "https://goysulsxicfcmpuqqvvb.supabase.co"
 const val KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveXN1bHN4aWNmY21wdXFxdnZiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzUwMTIsImV4cCI6MjExMTA1MTAxMn0.zuK4PWPxpSMD-D9EWZ5kZ2zQ6pty1xlUOJYpt1gyTDk"
 const val SITE = "https://beatstrumental.netlify.app"
