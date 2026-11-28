@@ -12,6 +12,9 @@ workflows:
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+          cd "$CM_BUILD_DIR"
+          mkdir -p app/src/main/res/font
+          cp -f bricolage_*.ttf app/src/main/res/font/ 2>/dev/null || true
       - name: Create Gradle wrapper
         script: |
           set -e
@@ -38,6 +41,9 @@ workflows:
       - name: Set Android SDK location
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
+          cd "$CM_BUILD_DIR"
+          mkdir -p app/src/main/res/font
+          cp -f bricolage_*.ttf app/src/main/res/font/ 2>/dev/null || true
       - name: Create Gradle wrapper
         script: |
           set -e
