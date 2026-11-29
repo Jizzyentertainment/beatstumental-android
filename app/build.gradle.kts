@@ -9,7 +9,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.beatstrumental.app"
+        applicationId = "beatstrumental.myapp"
         minSdk = 29
         targetSdk = 36
         versionCode = System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 1
