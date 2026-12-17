@@ -2,22 +2,30 @@
 
 package com.beatstrumental.app
 
+import android.Manifest
 import android.app.DownloadManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -55,11 +63,20 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -73,9 +90,12 @@ import java.net.URLEncoder
 const val SUPA = "https://goysulsxicfcmpuqqvvb.supabase.co"
 const val KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdveXN1bHN4aWNmY21wdXFxdnZiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzUwMTIsImV4cCI6MjExMTA1MTAxMn0.zuK4PWPxpSMD-D9EWZ5kZ2zQ6pty1xlUOJYpt1gyTDk"
 const val SITE = "https://beatstrumental.netlify.app"
+const val APP_ID = "beatstrumental.myapp"
+const val PLAY_WEB = "https://play.google.com/store/apps/details?id=$APP_ID"
+const val YOUTUBE_URL = "https://youtube.com/@chiefofstaffz"
 const val MAIL = "BEATstrumentalvilla@gmail.com"
 const val PER = 6
-val GENRES = listOf("Afrobeat", "RnB", "Pop", "Drill", "Emo Rap", "Hip Hop", "Dance", "Reggae", "EDM", "Amapiano", "Dancehall", "Afropop")
+val GENRES = listOf("Afrobeat", "RnB", "Pop", "Drill", "Emo Rap", "Hip Hop", "Dance", "Reggae", "EDM", "Amapiano", "Dancehall", "Afropop", "Jazz", "Rock", "Country", "Gospel", "Classical")
 val GOLD = Color(0xFFFFB547)
 val GOLD_DK = Color(0xFFC98B0A)
 val INK = Color(0xFF1A1330)
@@ -148,6 +168,12 @@ class Prefs(ctx: Context) {
     var favs: Set<String>
         get() = sp.getStringSet("favs", emptySet())?.toSet() ?: emptySet()
         set(v) { sp.edit().putStringSet("favs", v).apply() }
+    var onboarded: Boolean
+        get() = sp.getBoolean("onboarded", false)
+        set(v) { sp.edit().putBoolean("onboarded", v).apply() }
+    var notify: Boolean
+        get() = sp.getBoolean("notify", false)
+        set(v) { sp.edit().putBoolean("notify", v).apply() }
     var lastMsg: Long
         get() = sp.getLong("lastmsg", 0L)
         set(v) { sp.edit().putLong("lastmsg", v).apply() }
@@ -220,6 +246,135 @@ fun openUrl(ctx: Context, url: String) {
     try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { }
 }
 
+/* ---------- weekly "new beats" notification (Fridays, 6 PM) ---------- */
+class WeeklyWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val c = applicationContext
+        try {
+            val allowed = Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (Prefs(c).notify && allowed) {
+                val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+                fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                val since = fmt.format(java.util.Date(System.currentTimeMillis() - 7L * 24 * 3600 * 1000))
+                val (text, _) = withContext(Dispatchers.IO) { http("/rest/v1/beats?select=title&status=eq.active&order=created_at.desc&limit=20&created_at=gte." + enc(since)) }
+                val arr = JSONArray(text)
+                if (arr.length() > 0) {
+                    val names = (0 until arr.length()).joinToString(", ") { arr.getJSONObject(it).getString("title") }
+                    val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    nm.createNotificationChannel(NotificationChannel("weekly", "Weekly new beats", NotificationManager.IMPORTANCE_DEFAULT))
+                    val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    val n = NotificationCompat.Builder(c, "weekly")
+                        .setSmallIcon(android.R.drawable.ic_media_play)
+                        .setContentTitle("New beats this week")
+                        .setContentText(names)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(names))
+                        .setContentIntent(open)
+                        .setAutoCancel(true)
+                        .build()
+                    nm.notify(1001, n)
+                }
+            }
+        } catch (e: Exception) { }
+        return Result.success()
+    }
+}
+
+fun scheduleWeekly(ctx: Context) {
+    val cal = java.util.Calendar.getInstance()
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 18)
+    cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0)
+    cal.set(java.util.Calendar.MILLISECOND, 0)
+    while (cal.get(java.util.Calendar.DAY_OF_WEEK) != java.util.Calendar.FRIDAY || cal.timeInMillis <= System.currentTimeMillis() + 60000) {
+        cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    }
+    val delay = cal.timeInMillis - System.currentTimeMillis()
+    val req = PeriodicWorkRequestBuilder<WeeklyWorker>(7, java.util.concurrent.TimeUnit.DAYS)
+        .setInitialDelay(delay, java.util.concurrent.TimeUnit.MILLISECONDS)
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .build()
+    WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("weekly-drops", ExistingPeriodicWorkPolicy.KEEP, req)
+}
+
+fun cancelWeekly(ctx: Context) {
+    WorkManager.getInstance(ctx).cancelUniqueWork("weekly-drops")
+}
+
+/* ---------- share and rate ---------- */
+fun shareApp(ctx: Context) {
+    val i = Intent(Intent.ACTION_SEND)
+    i.type = "text/plain"
+    i.putExtra(Intent.EXTRA_SUBJECT, "BEATstrumental")
+    i.putExtra(Intent.EXTRA_TEXT, "Check out BEATstrumental, The Beats Villa: free and exclusive beats for artists. $PLAY_WEB")
+    ctx.startActivity(Intent.createChooser(i, "Share BEATstrumental"))
+}
+
+fun rateApp(ctx: Context) {
+    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$APP_ID"))) } catch (e: Exception) { openUrl(ctx, PLAY_WEB) }
+}
+
+/* ---------- splash and onboarding ---------- */
+@Composable
+fun Splash() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(104.dp).clip(RoundedCornerShape(26.dp)))
+            Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.Bottom) {
+                Text("BEAT", style = TextStyle(brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, RED)), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 40.sp))
+                Text("strumental", fontFamily = Display, fontSize = 22.sp, modifier = Modifier.padding(start = 4.dp, bottom = 5.dp))
+            }
+            Text("THE BEATS VILLA", fontSize = 12.sp, letterSpacing = 3.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+fun Onboarding(onEnable: () -> Unit, onFinish: () -> Unit) {
+    var step by remember { mutableStateOf(0) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val titles = listOf("Welcome to BEATstrumental", "Play, save and download", "Never miss a drop")
+    val bodies = listOf(
+        "The Beats Villa. Discover free and exclusive instrumentals made for rappers, singers and artists.",
+        "Preview any beat instantly, save your favourites from the ⋮ menu, and download free beats in one tap.",
+        "Turn on notifications to get a short list of the new beats every Friday at 6 PM. You can switch this off any time in Settings."
+    )
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (step < 2) TextButton(onFinish) { Text("Skip") }
+        }
+        Spacer(Modifier.weight(1f))
+        Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(112.dp).clip(RoundedCornerShape(28.dp)))
+        Text(titles[step], fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 30.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 28.dp))
+        Text(bodies[step], fontSize = 16.sp, textAlign = TextAlign.Center, color = muted, modifier = Modifier.padding(top = 14.dp))
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(3) { i ->
+                Box(Modifier.size(if (i == step) 10.dp else 8.dp).clip(CircleShape).background(if (i == step) MaterialTheme.colorScheme.primary else muted.copy(alpha = 0.4f)))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        if (step < 2) {
+            Button({ step = step + 1 }, Modifier.fillMaxWidth()) { Text("Next") }
+        } else {
+            Button(onEnable, Modifier.fillMaxWidth()) { Text("Enable notifications") }
+            TextButton(onFinish) { Text("Maybe later") }
+        }
+    }
+}
+
+@Composable
+fun YouTubeIcon() {
+    Canvas(Modifier.size(34.dp, 24.dp)) {
+        drawRoundRect(Color(0xFFFF0000), cornerRadius = CornerRadius(size.height * 0.3f))
+        val p = androidx.compose.ui.graphics.Path()
+        p.moveTo(size.width * 0.40f, size.height * 0.28f)
+        p.lineTo(size.width * 0.40f, size.height * 0.72f)
+        p.lineTo(size.width * 0.68f, size.height * 0.50f)
+        p.close()
+        drawPath(p, Color.White)
+    }
+}
+
 /* ---------- activity ---------- */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -234,6 +389,9 @@ fun App() {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var theme by remember { mutableStateOf(prefs.theme) }
+    var onboarded by remember { mutableStateOf(prefs.onboarded) }
+    var notify by remember { mutableStateOf(prefs.notify) }
+    var splash by remember { mutableStateOf(true) }
     val dark = when (theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val scheme = if (dark) darkColorScheme(
         primary = GOLD, onPrimary = INK, background = Color(0xFF14101F), surface = Color(0xFF1F1833),
@@ -242,15 +400,42 @@ fun App() {
         primary = Color(0xFFB86A00), onPrimary = Color.White, background = Color(0xFFF1EEF8), surface = Color.White,
         onBackground = INK, onSurface = INK, onSurfaceVariant = Color(0xFF6C6486)
     )
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        prefs.notify = granted
+        notify = granted
+        if (granted) scheduleWeekly(ctx) else cancelWeekly(ctx)
+    }
+    val enableNotify: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= 33) {
+            permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            prefs.notify = true; notify = true; scheduleWeekly(ctx)
+        }
+    }
+    val disableNotify: () -> Unit = { prefs.notify = false; notify = false; cancelWeekly(ctx) }
+    LaunchedEffect(Unit) {
+        if (prefs.notify) scheduleWeekly(ctx)
+        delay(1500)
+        splash = false
+    }
     MaterialTheme(colorScheme = scheme) {
         Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
-            Root(prefs, theme) { theme = it; prefs.theme = it }
+            if (splash) {
+                Splash()
+            } else if (!onboarded) {
+                Onboarding(
+                    onEnable = { enableNotify(); prefs.onboarded = true; onboarded = true },
+                    onFinish = { prefs.onboarded = true; onboarded = true }
+                )
+            } else {
+                Root(prefs, theme, { theme = it; prefs.theme = it }, notify, enableNotify, disableNotify)
+            }
         }
     }
 }
 
 @Composable
-fun Root(prefs: Prefs, theme: String, setTheme: (String) -> Unit) {
+fun Root(prefs: Prefs, theme: String, setTheme: (String) -> Unit, notify: Boolean, enableNotify: () -> Unit, disableNotify: () -> Unit) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var page by remember { mutableStateOf(0) }
@@ -319,7 +504,7 @@ fun Root(prefs: Prefs, theme: String, setTheme: (String) -> Unit) {
                     onExcl = { screen = Screen.Excl(it) },
                     onSettings = { screen = Screen.Settings }
                 )
-                is Screen.Settings -> SettingsScreen(theme, setTheme, auto, { auto = it; prefs.auto = it }, favs.size, { favs = emptySet(); prefs.favs = emptySet() }) { screen = Screen.Home }
+                is Screen.Settings -> SettingsScreen(theme, setTheme, auto, { auto = it; prefs.auto = it }, notify, { if (it) enableNotify() else disableNotify() }, favs.size, { favs = emptySet(); prefs.favs = emptySet() }) { screen = Screen.Home }
                 is Screen.Free -> FreeScreen(s.b, { screen = Screen.Home }, { download(ctx, s.b); screen = Screen.Home }, prefs)
                 is Screen.Excl -> ExclScreen(s.b, { screen = Screen.Home }, prefs)
             }
@@ -371,8 +556,8 @@ fun HomeScreen(
             }
         }
         item {
-            val label = if (error != null) error else if (loading) "Loading beats..." else if (total > 0) "$total ${if (tab == "exclusive") "exclusive " else if (tab == "fav") "favourite " else ""}${genre?.let { "$it " } ?: ""}${if (total == 1) "beat" else "beats"}" else ""
-            Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val label = if (error != null) error else if (loading) "Loading beats..." else ""
+            if (label.isNotEmpty()) Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!loading && error == null && beats.isEmpty()) {
             item { Text(if (tab == "fav") "No favourites yet. Tap ⋮ on a beat to add one." else "No beats found.", Modifier.fillMaxWidth().padding(vertical = 32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -384,7 +569,7 @@ fun HomeScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ onPage(page - 1) }, enabled = page > 0) { Text("← Prev") }
-                    Text("Page ${page + 1} of $pages", fontSize = 13.sp)
+                    Text("Page ${page + 1}", fontSize = 13.sp)
                     TextButton({ onPage(page + 1) }, enabled = page < pages - 1) { Text("Next →") }
                 }
             }
@@ -393,10 +578,17 @@ fun HomeScreen(
             Image(painterResource(R.drawable.banner), null, Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.FillWidth)
         }
         item {
-            Card(Modifier.fillMaxWidth().clickable { openUrl(ctx, "https://www.instagram.com/jizzyent") }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    InstaIcon(MaterialTheme.colorScheme.primary)
-                    Text("Visit here to promote your Spotify song with Jizzy Entertainment", Modifier.padding(start = 12.dp), fontSize = 13.sp)
+            val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Card(Modifier.weight(1f).fillMaxHeight().clickable { openUrl(ctx, "https://www.instagram.com/jizzyent") }, colors = cardColors, border = cardBorder) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        InstaIcon(MaterialTheme.colorScheme.primary)
+                        Text("Visit here to promote your Spotify song with Jizzy Entertainment", Modifier.padding(start = 12.dp), fontSize = 13.sp)
+                    }
+                }
+                Card(Modifier.width(64.dp).fillMaxHeight().clickable { openUrl(ctx, YOUTUBE_URL) }, colors = cardColors, border = cardBorder) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { YouTubeIcon() }
                 }
             }
         }
@@ -405,6 +597,12 @@ fun HomeScreen(
                 TextButton({ openUrl(ctx, "$SITE/about.html") }) { Text("About us", fontSize = 12.sp) }
                 TextButton({ openUrl(ctx, "$SITE/terms.html") }) { Text("Terms", fontSize = 12.sp) }
                 TextButton({ openUrl(ctx, "$SITE/privacy.html") }) { Text("Privacy", fontSize = 12.sp) }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton({ shareApp(ctx) }) { Text("Share app", fontSize = 12.sp) }
+                TextButton({ rateApp(ctx) }) { Text("Rate app", fontSize = 12.sp) }
             }
         }
     }
@@ -592,7 +790,7 @@ fun MessageForm(b: Beat, prefs: Prefs, hint: String) {
 }
 
 @Composable
-fun SettingsScreen(theme: String, setTheme: (String) -> Unit, auto: Boolean, setAuto: (Boolean) -> Unit, favCount: Int, clearFavs: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(theme: String, setTheme: (String) -> Unit, auto: Boolean, setAuto: (Boolean) -> Unit, notify: Boolean, setNotify: (Boolean) -> Unit, favCount: Int, clearFavs: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     Page("Settings", onBack) {
         Text("Theme", fontWeight = FontWeight.Bold)
@@ -602,6 +800,11 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, auto: Boolean, set
             }
         }
         Text("System follows your phone’s light or dark mode.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Notifications", fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("New beats every Friday, 6 PM", Modifier.weight(1f))
+            Switch(notify, setNotify)
+        }
         Text("Playback", fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Autoplay next beat", Modifier.weight(1f))
@@ -609,6 +812,11 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, auto: Boolean, set
         }
         Text("Favourites", fontWeight = FontWeight.Bold)
         OutlinedButton({ if (favCount > 0) { clearFavs(); Toast.makeText(ctx, "Favourites cleared", Toast.LENGTH_SHORT).show() } }) { Text("Clear my favourites ($favCount)") }
+        Text("Support us", fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ shareApp(ctx) }) { Text("Share app") }
+            OutlinedButton({ rateApp(ctx) }) { Text("Rate app") }
+        }
         Text("Settings are saved on this device.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
