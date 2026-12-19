@@ -15,6 +15,9 @@ workflows:
           cd "$CM_BUILD_DIR"
           mkdir -p app/src/main/res/font
           cp -f bricolage_*.ttf app/src/main/res/font/ 2>/dev/null || true
+          mkdir -p app/src/main/res/values app/src/main/res/drawable
+          cp -f themes.xml app/src/main/res/values/themes.xml
+          cp -f splash_icon.png app/src/main/res/drawable/splash_icon.png
       - name: Create Gradle wrapper
         script: |
           set -e
@@ -44,6 +47,9 @@ workflows:
           cd "$CM_BUILD_DIR"
           mkdir -p app/src/main/res/font
           cp -f bricolage_*.ttf app/src/main/res/font/ 2>/dev/null || true
+          mkdir -p app/src/main/res/values app/src/main/res/drawable
+          cp -f themes.xml app/src/main/res/values/themes.xml
+          cp -f splash_icon.png app/src/main/res/drawable/splash_icon.png
       - name: Create Gradle wrapper
         script: |
           set -e
