@@ -28,6 +28,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,7 +55,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -315,15 +326,32 @@ fun rateApp(ctx: Context) {
 
 /* ---------- splash and onboarding ---------- */
 @Composable
-fun Splash() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+fun Splash(modifier: Modifier = Modifier) {
+    val inf = rememberInfiniteTransition(label = "splash")
+    val pulse by inf.animateFloat(1f, 1.09f, infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(104.dp).clip(RoundedCornerShape(26.dp)))
-            Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.Bottom) {
+            Image(painterResource(R.drawable.splash_icon), null, Modifier.size(210.dp).scale(pulse))
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
                 Text("BEAT", style = TextStyle(brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, RED)), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 40.sp))
                 Text("strumental", fontFamily = Display, fontSize = 22.sp, modifier = Modifier.padding(start = 4.dp, bottom = 5.dp))
             }
             Text("THE BEATS VILLA", fontSize = 12.sp, letterSpacing = 3.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(30.dp))
+            Equalizer()
+        }
+    }
+}
+
+@Composable
+fun Equalizer() {
+    val inf = rememberInfiniteTransition(label = "eq")
+    val durations = listOf(420, 560, 350, 620, 480, 390, 540)
+    Row(Modifier.height(38.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+        durations.forEachIndexed { i, d ->
+            val h by inf.animateFloat(0.2f, 1f, infiniteRepeatable(tween(d, easing = LinearEasing), RepeatMode.Reverse), label = "bar$i")
+            val c = if (i < 3) GOLD else if (i < 5) RED else BLUE
+            Box(Modifier.width(6.dp).fillMaxHeight(h).clip(RoundedCornerShape(3.dp)).background(c))
         }
     }
 }
@@ -377,21 +405,26 @@ fun YouTubeIcon() {
 
 /* ---------- activity ---------- */
 class MainActivity : ComponentActivity() {
+    private var keepSplash = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val sp = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { App() }
+        sp.setKeepOnScreenCondition { keepSplash }
+        setContent { App { keepSplash = false } }
     }
 }
 
 @Composable
-fun App() {
+fun App(onReady: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     var theme by remember { mutableStateOf(prefs.theme) }
     var onboarded by remember { mutableStateOf(prefs.onboarded) }
     var notify by remember { mutableStateOf(prefs.notify) }
-    var splash by remember { mutableStateOf(true) }
+    var loaded by remember { mutableStateOf(false) }
+    var minTime by remember { mutableStateOf(false) }
     val dark = when (theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val scheme = if (dark) darkColorScheme(
         primary = GOLD, onPrimary = INK, background = Color(0xFF14101F), surface = Color(0xFF1F1833),
@@ -414,28 +447,34 @@ fun App() {
     }
     val disableNotify: () -> Unit = { prefs.notify = false; notify = false; cancelWeekly(ctx) }
     LaunchedEffect(Unit) {
+        onReady()
         if (prefs.notify) scheduleWeekly(ctx)
         delay(1500)
-        splash = false
+        minTime = true
+        delay(8500)
+        loaded = true
     }
+    val showSplash = !(minTime && (loaded || !onboarded))
+    val splashAlpha by animateFloatAsState(if (showSplash) 1f else 0f, tween(350), label = "splashAlpha")
     MaterialTheme(colorScheme = scheme) {
-        Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
-            if (splash) {
-                Splash()
-            } else if (!onboarded) {
-                Onboarding(
-                    onEnable = { enableNotify(); prefs.onboarded = true; onboarded = true },
-                    onFinish = { prefs.onboarded = true; onboarded = true }
-                )
-            } else {
-                Root(prefs, theme, { theme = it; prefs.theme = it }, notify, enableNotify, disableNotify)
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Surface(Modifier.fillMaxSize().systemBarsPadding().imePadding(), color = MaterialTheme.colorScheme.background) {
+                if (!onboarded) {
+                    Onboarding(
+                        onEnable = { enableNotify(); prefs.onboarded = true; onboarded = true },
+                        onFinish = { prefs.onboarded = true; onboarded = true }
+                    )
+                } else {
+                    Root(prefs, theme, { theme = it; prefs.theme = it }, notify, enableNotify, disableNotify) { loaded = true }
+                }
             }
+            if (splashAlpha > 0f) Splash(Modifier.alpha(splashAlpha))
         }
     }
 }
 
 @Composable
-fun Root(prefs: Prefs, theme: String, setTheme: (String) -> Unit, notify: Boolean, enableNotify: () -> Unit, disableNotify: () -> Unit) {
+fun Root(prefs: Prefs, theme: String, setTheme: (String) -> Unit, notify: Boolean, enableNotify: () -> Unit, disableNotify: () -> Unit, onLoaded: () -> Unit) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var page by remember { mutableStateOf(0) }
@@ -481,6 +520,7 @@ fun Root(prefs: Prefs, theme: String, setTheme: (String) -> Unit, notify: Boolea
             beats = r.first; total = r.second
         } catch (e: Exception) { error = "Could not load beats. Check your connection and try again." }
         loading = false
+        onLoaded()
     }
 
     fun toggleFav(b: Beat) {
