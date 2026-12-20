@@ -333,8 +333,8 @@ fun Splash(modifier: Modifier = Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.splash_icon), null, Modifier.size(210.dp).scale(pulse))
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
-                Text("BEAT", style = TextStyle(brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, RED)), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 40.sp))
-                Text("strumental", fontFamily = Display, fontSize = 22.sp, modifier = Modifier.padding(start = 4.dp, bottom = 5.dp))
+                Text("BEAT", style = TextStyle(brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, RED)), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 46.sp, letterSpacing = (-0.5).sp))
+                Text("strumental", fontFamily = Display, fontWeight = FontWeight.Normal, fontSize = 27.sp, letterSpacing = 1.5.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
             }
             Text("THE BEATS VILLA", fontSize = 12.sp, letterSpacing = 3.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(30.dp))
@@ -620,15 +620,18 @@ fun HomeScreen(
         item {
             val cardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Card(Modifier.weight(1f).fillMaxHeight().clickable { openUrl(ctx, "https://www.instagram.com/jizzyent") }, colors = cardColors, border = cardBorder) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         InstaIcon(MaterialTheme.colorScheme.primary)
-                        Text("Visit here to promote your Spotify song with Jizzy Entertainment", Modifier.padding(start = 12.dp), fontSize = 13.sp)
+                        Text("Promote on Spotify", Modifier.padding(top = 10.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                     }
                 }
-                Card(Modifier.width(64.dp).fillMaxHeight().clickable { openUrl(ctx, YOUTUBE_URL) }, colors = cardColors, border = cardBorder) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { YouTubeIcon() }
+                Card(Modifier.weight(1f).fillMaxHeight().clickable { openUrl(ctx, YOUTUBE_URL) }, colors = cardColors, border = cardBorder) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        YouTubeIcon()
+                        Text("More Free Beats", Modifier.padding(top = 10.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
